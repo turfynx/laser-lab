@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#101216">
+<title>LASER LAB | 加工実験ノート</title>
+<style>
+:root{color-scheme:dark;--bg:#101216;--panel:#191c22;--line:#303640;--ink:#f1f4f5;--muted:#abb6bf;--lime:#d8fa79;--radius:16px;font-family:system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}button,input,select,textarea{font:inherit}button{cursor:pointer}button,input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius:9px;background:#12151a;color:var(--ink);padding:8px 11px}button{font-weight:650}button:hover,button[aria-pressed=true]{border-color:var(--lime);color:var(--lime)}button.primary{background:var(--lime);color:#222a11;border-color:var(--lime)}:focus-visible{outline:2px solid var(--lime);outline-offset:2px}
+header{border-bottom:1px solid var(--line)}.wrap{width:min(100% - 32px,1100px);margin:auto}.brand{display:flex;align-items:center;gap:12px;padding-block:18px;font:800 23px/1 monospace;letter-spacing:.06em}.mark{display:grid;place-items:center;background:var(--lime);color:#222a11;width:34px;height:34px;border-radius:8px;font-size:25px}nav{display:flex;gap:6px;overflow:auto;padding-bottom:12px}nav button{white-space:nowrap;background:transparent;border-color:transparent}.hero{padding:28px 0 18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(25px,5vw,38px);letter-spacing:-.04em}h2{font-size:19px}h3{font-size:17px}.muted,small{color:var(--muted)}main{padding-bottom:max(24px,env(safe-area-inset-bottom))}.panel,.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;min-width:0}.toolbar,.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.toolbar>*{flex:1 1 140px;min-width:0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;margin-top:12px}.cards .card{margin:0;overflow-wrap:anywhere}.badge{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:3px 9px;color:var(--lime);font-size:13px}.fail{color:#ffab9e}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}.stats div{padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.stats strong{display:block;font:700 25px monospace;color:var(--lime)}.empty{padding:30px 14px;text-align:center}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px}.grid label,label.field{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:14px}input,select,textarea{width:100%;min-width:0;font-size:16px}input[type=checkbox]{width:18px;min-height:auto;height:18px;vertical-align:middle;accent-color:var(--lime)}textarea{min-height:90px}img{max-width:100%;border-radius:8px}.photo{width:100%;height:190px;object-fit:contain;background:#0d0f12}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pair figure{margin:0;min-width:0}.pair figcaption{color:var(--muted);font-size:13px}.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}td,th{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}details{margin-block:10px}summary{cursor:pointer;padding:8px 0}.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;font-size:14px}.detail-grid span{overflow-wrap:anywhere}.chart{display:block;width:100%;height:auto}.chart text{fill:var(--muted);font-family:system-ui;font-size:12px}.chart circle{fill:var(--lime);opacity:.73}.chart line{stroke:var(--line)}#notice{position:fixed;z-index:2;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border-radius:10px}#notice:empty{display:none}.danger{color:#ffab9e}.memo{white-space:pre-wrap}.catalog{display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto auto;margin:8px 0}
+</style>
+<header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">⌁</span>LASER LAB</div><nav aria-label="メニュー" id="nav"></nav></div></header>
+<main class="wrap" id="app"></main>
+<div id="notice" role="status"></div>
+<script>
+'use strict';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const id = () => crypto.randomUUID();
+const now = () => {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0,16);
+};
+const tabs = {logs:'実験記録', analysis:'分析・比較', plans:'テスト計画', settings:'設定・バックアップ'};
+const fields = {
+  date:'実験日時', operator:'加工担当者', machine:'使用機材', product:'商品名',
+  material:'素材', surface:'表面処理', thickness:'素材の厚さ (mm)', laser:'レーザーの種類',
+  power:'出力 / Power (%)', dot:'照射時間 / Dot Duration (µs)', speed:'加工速度 (mm/s)',
+  dpi:'DPI', passes:'照射回数', focus:'焦点位置 (mm)', seconds:'加工時間 (秒)', color:'発色',
+  outcome:'結果', memo:'メモ'
+};
+const ratings = {colorScore:'発色の良さ', contrast:'コントラスト', detail:'精細さ', uniformity:'色の均一性', durability:'耐久性', overall:'総合評価'};
+const numbers = ['thickness','power','dot','speed','dpi','passes','focus','seconds'];
+const conditions = ['machine','product','material','surface','thickness','laser','power','dot','speed','dpi','passes','focus'];
+const photos = {before:'加工前', after:'加工後'};
+const outcomes = {'':'未判定',success:'成功',failure:'失敗'};
+const tables = ['records','presets','plans','catalogs'];
+const imagePattern = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+let db, state, view = 'logs', draft, noticeTimer, busy = false;
+const query = {material:'', product:'', color:'', sort:'date', favorite:false};
+const comparison = new Set();
+let analysisMaterial = '';
+
+function notify(message) {
+  $('#notice').textContent = message;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => $('#notice').textContent = '', 6500);
+}
+
+function requestResult(request) {
+  return new Promise((resolve,reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function openStorage() {
+  const request = indexedDB.open('laser-lab-v1:' + location.pathname.replace(/index\.html$/, ''), 1);
+  request.onupgradeneeded = () => {
+    for (const name of tables) request.result.createObjectStore(name, {keyPath:'id'});
+    request.transaction.objectStore('catalogs').put({id:'machine', values:['xTool F2（機種名仮）']});
+    request.transaction.objectStore('catalogs').put({id:'laser', values:[]});
+  };
+  db = await requestResult(request);
+  await readStorage();
+}
+
+async function readStorage() {
+  const transaction = db.transaction(tables);
+  const values = await Promise.all(tables.map(name => requestResult(transaction.objectStore(name).getAll())));
+  state = Object.fromEntries(tables.map((name,index) => [name,values[index]]));
+}
+
+async function write(changes) {
+  const transaction = db.transaction([...new Set(changes.map(change => change.table))], 'readwrite');
+  const done = new Promise((resolve,reject) => {
+    transaction.oncomplete = resolve;
+    transaction.onabort = () => reject(transaction.error ?? Error('保存できませんでした。'));
+  });
+  try {
+    for (const {table, value, remove} of changes) {
+      const store = transaction.objectStore(table);
+      if (remove !== undefined) store.delete(remove);
+      else store.put(value);
+    }
+  } catch (error) {
+    transaction.abort();
+    await done.catch(() => {});
+    throw error;
+  }
+  await done;
+  await readStorage();
+}
+
+const put = (table,value) => ({table,value});
+const del = (table,remove) => ({table,remove});
+const show = (key,value) => key === 'outcome' ? outcomes[value] : (value === '' || value == null ? '—' : value);
+const safeImage = src => typeof src === 'string' && imagePattern.test(src) ? src : '';
+const photo = (src,label) => safeImage(src) ? '<img class="photo" loading="lazy" src="'+esc(src)+'" alt="'+esc(label)+'">' : '<p class="muted">写真なし</p>';
+const header = (title,description,action='') => '<div class="hero"><div><h1>'+title+'</h1><p class="muted">'+description+'</p></div>'+action+'</div>';
+const button = (action,label,key='',style='') => '<button type="button" class="'+style+'" data-action="'+action+'" data-key="'+esc(key)+'">'+label+'</button>';
+const options = (choices,value) => choices.map(([key,label]) => '<option value="'+esc(key)+'"'+(String(value ?? '')===String(key)?' selected':'')+'>'+esc(label)+'</option>').join('');
+const catalog = field => state.catalogs.find(item => item.id === field)?.values ?? [];
+const byRating = (a,b) => (b.overall || 0)-(a.overall || 0) || b.date.localeCompare(a.date);
+
+function paint() {
+  $('#nav').innerHTML = Object.entries(tabs).map(([key,label]) => '<button type="button" data-action="tab" data-key="'+key+'" aria-pressed="'+(view===key || (key==='logs' && view==='edit'))+'">'+label+'</button>').join('');
+  $('#app').innerHTML = ({logs,edit,analysis,plans,settings})[view]();
+}
+
+function go(next) {
+  view = next;
+  paint();
+  window.scrollTo(0,0);
+}
+
+function logs() {
+  const records = state.records;
+  return header('実験記録','加工条件と仕上がりを、写真で残す。',button('new','＋ 実験を記録','','primary'))+
+    '<div class="stats">'+[['実験',records.length],['成功',records.filter(r=>r.outcome==='success').length],['お気に入り',records.filter(r=>r.favorite).length]].map(([label,count])=>'<div><small>'+label+'</small><strong>'+count+'</strong></div>').join('')+'</div>'+
+    '<div class="panel toolbar">'+['material','product','color'].map(key=>'<input type="search" aria-label="'+fields[key]+'で検索" placeholder="'+fields[key]+'で検索" data-query="'+key+'" value="'+esc(query[key])+'">').join('')+
+    '<select aria-label="並べ替え" data-query="sort">'+options([['date','実験日時順'],['rating','総合評価順']],query.sort)+'</select><label><input type="checkbox" data-query="favorite" '+(query.favorite?'checked':'')+'> お気に入りのみ</label></div>'+
+    '<div id="results">'+renderResults(filteredRecords())+'</div>'+
+    '<div class="panel" style="margin-top:12px"><h2>成功条件のプリセット</h2>'+
+    (state.presets.length ? state.presets.map(p=>'<div class="toolbar"><span>'+esc(p.name)+'</span>'+button('usePreset','条件を使用',p.id)+button('deletePreset','削除',p.id,'danger')+'</div>').join('') : '<p class="muted">成功した実験から条件を登録できます。</p>')+'</div>';
+}
+
+function filteredRecords() {
+  return state.records.filter(record => ['material','product','color'].every(key =>
+    String(record[key] ?? '').toLowerCase().includes(query[key].trim().toLowerCase())
+  ) && (!query.favorite || record.favorite)).sort(query.sort==='rating' ? byRating : (a,b) => b.date.localeCompare(a.date));
+}
+
+function renderResults(records) {
+  return '<small>'+records.length+' 件</small><div class="cards">'+(records.length ? records.map(recordCard).join('') :
+    '<div class="panel empty"><h2>実験記録がありません</h2><p class="muted">加工条件を登録するか、検索条件を変更してください。</p></div>')+'</div>';
+}
+
+function recordCard(record) {
+  return '<article class="card"><small>'+esc(record.date.replace('T',' '))+'</small><h2>'+esc(record.product || record.material || '実験')+'</h2>'+
+    '<p class="muted">'+esc([record.material,record.color].filter(Boolean).join(' / '))+'</p>'+
+    '<p><span class="badge '+(record.outcome==='failure'?'fail':'')+'">'+esc(show('outcome',record.outcome))+'</span>　総合 '+esc(record.overall || '—')+' / 5</p>'+
+    (safeImage(record.after) ? photo(record.after,'加工後') : '')+
+    '<details><summary>全項目・写真</summary><div class="detail-grid">'+Object.entries({...fields,...ratings}).filter(([key])=>key!=='memo').map(([key,label])=>'<span class="muted">'+label+'</span><span>'+esc(show(key,record[key]))+'</span>').join('')+'</div>'+
+    (record.memo?'<p class="memo">'+esc(record.memo)+'</p>':'')+
+    '<div class="pair"><figure><figcaption>加工前</figcaption>'+photo(record.before,'加工前')+'</figure><figure><figcaption>加工後</figcaption>'+photo(record.after,'加工後')+'</figure></div></details>'+
+    '<div class="actions">'+button('edit','編集',record.id)+button('duplicate','条件を複製',record.id)+button('favorite',record.favorite?'★ お気に入り':'☆ お気に入り',record.id)+
+    (record.outcome==='success'?button('preset','プリセット化',record.id):'')+button('delete','削除',record.id,'danger')+'</div></article>';
+}
+
+function numberAttributes(key) {
+  if (!numbers.includes(key)) return '';
+  const range = key==='power' ? ' min="0" max="100"' : key==='focus' ? '' : ' min="'+(['dpi','passes'].includes(key)?1:0)+'"';
+  return range+' step="'+(['dpi','passes'].includes(key)?1:'any')+'"';
+}
+
+function inputField(key,label) {
+  const value = draft[key] ?? '';
+  let control;
+  if (key==='outcome') control = '<select name="'+key+'">'+options(Object.entries(outcomes),value)+'</select>';
+  else if (key==='memo') control = '<textarea name="memo">'+esc(value)+'</textarea>';
+  else if (key in ratings) control = '<select name="'+key+'">'+options([['','未評価'],...[1,2,3,4,5].map(i=>[i,i+' / 5'])],value)+'</select>';
+  else {
+    const list = ['machine','laser'].includes(key) ? '<datalist id="list-'+key+'">'+catalog(key).map(item=>'<option value="'+esc(item)+'">').join('')+'</datalist>' : '';
+    const type = key==='date' ? 'datetime-local' : numbers.includes(key) ? 'number' : 'text';
+    control = '<input name="'+key+'" type="'+type+'" value="'+esc(value)+'"'+numberAttributes(key)+(key==='date'?' required':'')+(list?' list="list-'+key+'"':'')+'>'+list;
+  }
+  return '<label class="field">'+label+control+'</label>';
+}
+
+function edit() {
+  return header(draft.id?'実験を編集':'実験を記録',draft.planId ? 'テスト計画の条件 #'+String(draft.row+1).padStart(3,'0') : '使った条件と結果を入力できます。')+
+    '<form id="record-form"><section class="panel"><h2>基本情報</h2><div class="grid">'+['date','operator','machine','product','material','surface','thickness','laser'].map(key=>inputField(key,fields[key])).join('')+'</div></section>'+
+    '<section class="panel"><h2>加工条件</h2><div class="grid">'+['power','dot','speed','dpi','passes','focus','seconds'].map(key=>inputField(key,fields[key])).join('')+'</div></section>'+
+    '<section class="panel"><h2>加工結果</h2><div class="grid">'+['color','outcome',...Object.keys(ratings)].map(key=>inputField(key,fields[key] || ratings[key])).join('')+'</div></section>'+
+    '<section class="panel"><h2>加工前後の写真</h2><div class="grid">'+Object.entries(photos).map(([key,label])=>'<div><label class="field">'+label+'<input type="file" accept="image/*" name="'+key+'"></label>'+
+    (draft[key]?photo(draft[key],label)+'<label><input name="remove-'+key+'" type="checkbox"> 保存済みの写真を外す</label>':'')+'</div>').join('')+'</div></section>'+
+    '<section class="panel">'+inputField('memo',fields.memo)+'</section><div class="actions"><button class="primary" type="submit">実験を保存</button>'+button('cancel','キャンセル')+'</div></form>';
+}
+
+function startRecord(values={}) {
+  draft = {date:now(),machine:catalog('machine')[0] ?? '',...values};
+  go('edit');
+}
+
+function pickedConditions(record) {
+  return Object.fromEntries(conditions.map(key=>[key,record[key] ?? '']));
+}
+
+async function picture(file) {
+  if (!file?.size) return '';
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height = Math.max(1,Math.round(image.naturalHeight*scale));
+    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/jpeg',.85);
+  } catch {
+    throw Error('写真を読み込めませんでした。JPEG または PNG の写真をお試しください。');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function saveRecord(form) {
+  const data = new FormData(form);
+  const record = {...draft,id:draft.id || (draft.planId ? 'plan/'+draft.planId+'/'+draft.row : id())};
+  for (const key of [...Object.keys(fields),...Object.keys(ratings)]) {
+    const value = data.get(key).trim();
+    record[key] = value && (numbers.includes(key) || key in ratings) ? Number(value) : value;
+  }
+  for (const key of Object.keys(photos)) {
+    const file = data.get(key);
+    record[key] = file?.size ? await picture(file) : data.has('remove-'+key) ? '' : draft[key] || '';
+  }
+  await write([put('records',record)]);
+  const next = draft.planId ? 'plans' : 'logs';
+  draft = null;
+  go(next);
+  notify('実験を保存しました。');
+}
+
+function analysis() {
+  const materials = [...new Set(state.records.map(record=>record.material).filter(Boolean))].sort();
+  const records = state.records.filter(record=>!analysisMaterial || record.material===analysisMaterial).sort(byRating);
+  const selected = state.records.filter(record=>comparison.has(record.id));
+  return header('分析・比較','素材で絞り込み、実測値と仕上がりを見比べる。')+
+    '<section class="panel"><label class="field">素材<select id="analysis-material">'+options([['','全素材'],...materials.map(item=>[item,item])],analysisMaterial)+'</select></label></section>'+
+    '<section class="panel"><h2>加工条件と結果</h2><p class="muted">比較する実験にチェックを入れると、下に完成写真が並びます。</p>'+
+    (records.length ? dataTable(['写真比較','商品','素材','機材','レーザー','表面処理','厚さ mm','出力 %','照射 µs','速度 mm/s','DPI','回数','焦点 mm','加工 秒','発色','結果','総合'],
+    records.map(r=>['<input type="checkbox" aria-label="'+esc(r.product || r.material || r.date)+'の写真を比較" data-compare="'+esc(r.id)+'" '+(comparison.has(r.id)?'checked':'')+'>',
+      ...['product','material','machine','laser','surface','thickness','power','dot','speed','dpi','passes','focus','seconds','color','outcome','overall'].map(key=>esc(show(key,r[key])))])) :
+      '<p class="muted">比較できる実験がありません。</p>')+'</section>'+
+    '<section class="panel"><h2>完成写真の比較</h2><div class="pair">'+(selected.length ? selected.map(r=>'<figure><figcaption>'+esc((r.product || r.material || '実験')+' / '+r.date.replace('T',' '))+'</figcaption>'+photo(r.after,'加工後')+'</figure>').join('') :
+      '<p class="muted">最大4件まで選べます。</p>')+'</div></section>'+
+    '<div class="cards">'+chart(records,'power','color','出力 (%) と発色','記録した色',true)+
+    chart(records,'dpi','detail','DPI と精細さ','精細さ / 5')+
+    chart(records,'passes','overall','照射回数と仕上がり','総合評価 / 5')+'</div>'+
+    '<section class="panel" style="margin-top:12px"><h2>高評価の加工条件</h2>'+
+    (records.some(r=>r.overall) ? dataTable(['順位','商品','素材','出力 %','照射 µs','速度 mm/s','DPI','回数','結果','総合'],
+    records.filter(r=>r.overall).slice(0,10).map((r,i)=>[i+1,...['product','material','power','dot','speed','dpi','passes','outcome','overall'].map(key=>esc(show(key,r[key])))])) :
+    '<p class="muted">総合評価を入力した実験がここに表示されます。</p>')+'</section>';
+}
+
+function dataTable(headers,rows) {
+  return '<div class="table" tabindex="0"><table><thead><tr>'+headers.map(text=>'<th scope="col">'+text+'</th>').join('')+
+    '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+
+function chart(records,xKey,yKey,title,axis,isColor=false) {
+  const points = records.filter(r=>typeof r[xKey]==='number' && r[yKey]);
+  const heading = '<section class="card"><h2>'+title+'</h2><small>'+axis+' · '+points.length+'件</small>';
+  if (!points.length) return heading+'<p class="muted">グラフに必要な条件と結果を入力してください。</p></section>';
+  const labels = isColor ? [...new Set(points.map(r=>r[yKey]))].sort() : [1,2,3,4,5];
+  const width = 340, left = isColor?105:35, right = 314, height = Math.max(150, labels.length*23+45);
+  const top = 20, bottom = height-32;
+  const lo = Math.min(...points.map(r=>r[xKey])), hi = Math.max(...points.map(r=>r[xKey]));
+  const x = value => lo===hi ? (left+right)/2 : left+(right-left)*(value-lo)/(hi-lo);
+  const y = label => labels.length===1 ? (top+bottom)/2 : bottom-(bottom-top)*labels.indexOf(label)/(labels.length-1);
+  const axisLines = labels.map(label=>'<line x1="'+left+'" x2="'+right+'" y1="'+y(label)+'" y2="'+y(label)+'"/><text x="2" y="'+(y(label)+4)+'">'+esc(String(label).slice(0,8))+'</text>').join('');
+  const xLabels = (lo===hi?[lo]:[lo,hi]).map(value=>'<text text-anchor="middle" x="'+x(value)+'" y="'+(height-8)+'">'+esc(value)+'</text>').join('');
+  const dots = points.map(r=>'<circle cx="'+x(r[xKey])+'" cy="'+y(r[yKey])+'" r="5"><title>'+esc([r.product,r[xKey],r[yKey]].join(' / '))+'</title></circle>').join('');
+  return heading+'<svg class="chart" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+title+'">'+axisLines+xLabels+dots+'</svg>'+
+    '<details><summary>データを表示</summary>'+dataTable(['商品',fields[xKey],axis],points.map(r=>[esc(r.product),esc(r[xKey]),esc(r[yKey])]))+'</details></section>';
+}
+
+const planKeys = ['power','dot','dpi','speed','passes'];
+const maxRows = 250;
+
+function plans() {
+  return header('マテリアルテスト','条件の組み合わせを番号付きで管理する。')+
+    '<section class="panel"><h2>実験計画を作成</h2><p class="muted">各欄に候補値をカンマで区切って入力します。空欄の項目は未指定です。組み合わせは最大'+maxRows+'件です。</p>'+
+    '<p class="badge">入力した条件は未検証です。試験計画として表示します。</p>'+
+    '<form id="plan-form"><div class="grid"><label>計画名<input name="name" required></label><label>商品名<input name="product"></label><label>素材<input name="material"></label>'+
+    ['machine','laser'].map(key=>'<label>'+fields[key]+'<select name="'+key+'">'+options([['','未指定'],...catalog(key).map(value=>[value,value])],key==='machine'?catalog(key)[0]:'')+'</select></label>').join('')+
+    planKeys.map(key=>'<label>'+fields[key]+'<input name="'+key+'"></label>').join('')+'</div><p></p><button class="primary">計画表を作成</button></form></section>'+
+    (state.plans.length ? state.plans.map(plan=>{
+      const results = new Map(state.records.filter(r=>r.planId===plan.id).map(r=>[r.row,r]));
+      return '<section class="panel"><h2>'+esc(plan.name)+'</h2><p class="muted">'+esc([plan.material,plan.product].filter(Boolean).join(' / '))+'　記録 '+results.size+' / '+plan.rows.length+'</p>'+
+        dataTable(['番号',...planKeys.map(key=>fields[key]),'結果','記録'],plan.rows.map((row,index)=>{
+          const record = results.get(index);
+          return [String(index+1).padStart(3,'0'),...planKeys.map(key=>esc(show(key,row[key]))),record?esc(show('outcome',record.outcome)):'未検証',
+            button('planRow',record?'結果を編集':'結果を記録',plan.id+':'+index)];
+        }))+'</section>';
+    }).join(''):'<p class="muted">保存した計画はここに表示されます。</p>');
+}
+
+async function savePlan(form) {
+  const data = new FormData(form);
+  const plan = Object.fromEntries(['name','material','product','machine','laser'].map(key=>[key,data.get(key).trim()]));
+  if (!plan.name) throw Error('計画名を入力してください。');
+  let rows = [{}];
+  let specified = false;
+  for (const key of planKeys) {
+    const raw = data.get(key).trim();
+    if (!raw) continue;
+    specified = true;
+    const values = [...new Set(raw.split(/[,、，]/).map(token=>{
+      const trimmed = token.trim();
+      const value = Number(trimmed);
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed) || !validNumber(key,value)) throw Error(fields[key]+'の候補値を確認してください。');
+      return value;
+    }))];
+    if (rows.length * values.length > maxRows) throw Error('組み合わせを'+maxRows+'件以内に減らしてください。');
+    rows = rows.flatMap(row=>values.map(value=>({...row,[key]:value})));
+  }
+  if (!specified) throw Error('条件を1項目以上入力してください。');
+  await write([put('plans',{...plan,id:id(),rows})]);
+  paint();
+  notify(rows.length+'件の計画表を作成しました。');
+}
+
+function settings() {
+  return header('設定・バックアップ','機材を管理し、端末に保存した記録を書き出す。')+
+    ['machine','laser'].map(key=>'<section class="panel"><h2>'+fields[key]+'</h2>'+
+    catalog(key).map((value,index)=>'<form class="catalog" data-catalog="'+key+'" data-index="'+index+'"><input aria-label="'+fields[key]+'の名前" name="value" required value="'+esc(value)+'"><button>変更</button>'+button('removeCatalog','削除',key+':'+index,'danger')+'</form>').join('')+
+    '<form class="catalog" data-catalog="'+key+'"><input aria-label="追加する'+fields[key]+'" name="value" required placeholder="名前を入力"><button>追加</button></form></section>').join('')+
+    '<section class="panel"><h2>データの出力と読み込み</h2><p class="muted">JSON は写真・プリセット・計画・機材設定を含む完全バックアップです。CSV は実験記録のみで、写真は含みません。読み込みでは既存の記録を保持し、同じIDの項目はスキップします。</p>'+
+    '<p class="muted">データはこのブラウザに保存されます。Safari のサイトデータ削除や端末変更に備えて、JSONをファイルに保管してください。</p>'+
+    '<div class="actions">'+button('json','JSONを出力')+button('csv','CSVを出力')+button('import','JSON / CSV を読み込む')+'</div><input id="import-file" type="file" accept=".json,.csv,application/json,text/csv" hidden></section>';
+}
+
+const csvKeys = ['id',...Object.keys(fields),...Object.keys(ratings),'favorite','planId','row'];
+function csvCell(value) {
+  let string = String(value ?? '');
+  if (typeof value === 'string' && /^[\s]*[=+@\-\t\r\n]/.test(string)) string = "'"+string;
+  if (typeof value === 'string' && value.startsWith("'")) string = "'"+string;
+  return '"'+string.replaceAll('"','""')+'"';
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], value = '', quoted = false, closed = false;
+  for (let i=0;i<text.length;i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char==='"' && text[i+1]==='"') { value+='"'; i++; }
+      else if (char==='"') { quoted=false; closed=true; }
+      else value+=char;
+    } else if (char===',' || char==='\r' || char==='\n') {
+      row.push(value); value=''; closed=false;
+      if (char!==',') {
+        rows.push(row); row=[];
+        if (char==='\r' && text[i+1]==='\n') i++;
+      }
+    } else if (closed) throw Error('CSVの引用符を確認してください。');
+    else if (char==='"' && value==='') quoted=true;
+    else if (char==='"') throw Error('CSVの引用符を確認してください。');
+    else value+=char;
+  }
+  if (quoted) throw Error('CSVの引用符が閉じられていません。');
+  if (row.length || value || closed) rows.push([...row,value]);
+  const columns = rows.shift() || [];
+  if (!columns.includes('date') || new Set(columns).size!==columns.length || columns.some(key=>!csvKeys.includes(key))) throw Error('LASER LABのCSV列名を確認してください。');
+  return rows.filter(cells=>cells.some(Boolean)).map(cells=>{
+    if (cells.length!==columns.length) throw Error('CSVの列数が一致しません。');
+    return Object.fromEntries(columns.map((key,i)=>{
+      const raw = cells[i];
+      const value = /^'(?:'|\s*[=+@\-\t\r\n])/.test(raw)?raw.slice(1):raw;
+      return [key,numbers.includes(key) || key in ratings || key==='row' ? (value===''?'':Number(value)) : key==='favorite' ? value==='true' : value];
+    }));
+  });
+}
+
+function validNumber(key,value) {
+  return typeof value==='number' && Number.isFinite(value) &&
+    (key==='focus' || value>=0) && (key!=='power' || value<=100) &&
+    (!['dpi','passes'].includes(key) || Number.isInteger(value) && value>=1);
+}
+
+function cleanRecord(raw) {
+  if (!raw || typeof raw!=='object') throw Error('実験データの形式が不正です。');
+  const record = {id:typeof raw.id==='string' && raw.id ? raw.id : id(), favorite:raw.favorite===true};
+  for (const key of Object.keys(fields)) {
+    const value = raw[key] ?? '';
+    if (numbers.includes(key)) {
+      if (value!=='' && !validNumber(key,value)) throw Error(fields[key]+'の数値が不正です。');
+    } else if (typeof value!=='string') throw Error(fields[key]+'の形式が不正です。');
+    record[key] = value;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(record.date) || !Number.isFinite(Date.parse(record.date)) ||
+      !Object.hasOwn(outcomes,record.outcome)) throw Error('実験日時または結果が不正です。');
+  for (const key in ratings) {
+    const value = raw[key] ?? '';
+    if (value!=='' && (!Number.isInteger(value) || value<1 || value>5)) throw Error(ratings[key]+'は1〜5で入力してください。');
+    record[key] = value;
+  }
+  for (const key in photos) {
+    if (raw[key] && !safeImage(raw[key])) throw Error('写真の形式が不正です。');
+    record[key] = raw[key] || '';
+  }
+  if (typeof raw.planId==='string' && raw.planId && Number.isInteger(raw.row) && raw.row>=0) {
+    record.planId = raw.planId;
+    record.row = raw.row;
+  }
+  return record;
+}
+
+function checkedText(value) {
+  if (typeof value!=='string') throw Error('バックアップ内の文字列が不正です。');
+  return value;
+}
+
+function cleanExtra(table,item) {
+  if (!item?.id || typeof item.id!=='string') throw Error('バックアップ内のIDが不正です。');
+  if (table==='catalogs') {
+    if (!['machine','laser'].includes(item.id) || !Array.isArray(item.values)) throw Error('機材設定の形式が不正です。');
+    return {id:item.id,values:[...new Set(item.values.map(checkedText))]};
+  }
+  const result = {id:item.id,name:checkedText(item.name)};
+  if (table==='presets') {
+    if (!item.conditions || typeof item.conditions!=='object') throw Error('プリセットの形式が不正です。');
+    result.conditions = pickedConditions(cleanRecord({...item.conditions,date:now()}));
+  } else {
+    for (const key of ['material','product','machine','laser']) result[key] = checkedText(item[key] ?? '');
+    if (!Array.isArray(item.rows) || !item.rows.length || item.rows.length>maxRows) throw Error('計画表の件数が不正です。');
+    result.rows = item.rows.map(row=>{
+      if (!row || typeof row!=='object') throw Error('計画表の行が不正です。');
+      return Object.fromEntries(Object.entries(row).map(([key,value])=>{
+        if (!planKeys.includes(key) || !validNumber(key,value)) throw Error('計画表の条件が不正です。');
+        return [key,value];
+      }));
+    });
+  }
+  return result;
+}
+
+async function importFile(file) {
+  if (!file) return;
+  const text = (await file.text()).replace(/^\uFEFF/,'');
+  let incoming;
+  if (file.name.toLowerCase().endsWith('.csv')) incoming = {records:parseCsv(text)};
+  else {
+    incoming = JSON.parse(text);
+    if (incoming?.format!=='laser-lab' || incoming.version!==1 || !tables.every(key=>Array.isArray(incoming[key]))) throw Error('対応するLASER LABのJSONバックアップを選んでください。');
+  }
+  await readStorage();
+  const changes = [];
+  let count = 0, skipped = 0;
+  const slots = new Set(state.records.filter(r=>r.planId).map(r=>r.planId+':'+r.row));
+  const plansById = new Map(state.plans.map(p=>[p.id,p]));
+  for (const table of ['plans','records','presets','catalogs']) {
+    const existing = new Set(state[table].map(item=>item.id));
+    for (const raw of incoming[table] || []) {
+      const value = table==='records' ? cleanRecord(raw) : cleanExtra(table,raw);
+      if (table==='catalogs') {
+        const merged = [...new Set([...(catalog(value.id)),...value.values])];
+        changes.push(put(table,{id:value.id,values:merged}));
+        continue;
+      }
+      if (existing.has(value.id)) { skipped++; continue; }
+      if (table==='plans') plansById.set(value.id,value);
+      if (table==='records' && value.planId) {
+        const plan = plansById.get(value.planId);
+        if (plan && value.row>=plan.rows.length) throw Error('実験記録の計画番号が範囲外です。');
+        const slot = value.planId+':'+value.row;
+        if (slots.has(slot)) { skipped++; continue; }
+        slots.add(slot);
+      }
+      existing.add(value.id);
+      changes.push(put(table,value));
+      if (table==='records') count++;
+    }
+  }
+  if (changes.length) await write(changes);
+  paint();
+  notify('実験 '+count+'件を読み込みました'+(skipped?'（重複 '+skipped+'件をスキップ）':'')+'。');
+}
+
+function download(filename,type,content) {
+  const url = URL.createObjectURL(new Blob([content],{type}));
+  const link = document.createElement('a');
+  link.href=url;
+  link.download=filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+
+async function run(task) {
+  if (busy) return;
+  busy = true;
+  $('#app').inert = true;
+  $('#nav').inert = true;
+  try { await task(); }
+  catch (error) { notify(error.message || '処理に失敗しました。'); }
+  finally { busy=false; $('#app').inert=false; $('#nav').inert=false; }
+}
+
+document.addEventListener('click', event=>{
+  const target = event.target.closest('[data-action]');
+  if (!target) return;
+  const {action,key} = target.dataset;
+  run(async ()=>{
+    const record = state.records.find(item=>item.id===key);
+    const preset = state.presets.find(item=>item.id===key);
+    const discard = () => view!=='edit' || confirm('入力中の内容を破棄しますか？');
+    switch (action) {
+      case 'tab': if (view!==key && discard()) { draft=null; go(key); } break;
+      case 'cancel': if (discard()) { const next=draft.planId?'plans':'logs'; draft=null; go(next); } break;
+      case 'new': startRecord(); break;
+      case 'edit': startRecord(record); break;
+      case 'duplicate': startRecord(pickedConditions(record)); break;
+      case 'usePreset': startRecord(preset.conditions); break;
+      case 'favorite': await write([put('records',{...record,favorite:!record.favorite})]); paint(); break;
+      case 'delete': if (confirm('この実験記録を削除しますか？')) { await write([del('records',key)]); comparison.delete(key); paint(); } break;
+      case 'preset': {
+        const name = prompt('プリセット名', [record.product,record.material].filter(Boolean).join(' / '))?.trim();
+        if (name && record.outcome==='success') {
+          await write([put('presets',{id:id(),name,conditions:pickedConditions(record)})]);
+          paint(); notify('プリセットを保存しました。');
+        }
+        break;
+      }
+      case 'deletePreset': if (confirm('このプリセットを削除しますか？')) { await write([del('presets',key)]); paint(); } break;
+      case 'planRow': {
+        const separator = key.lastIndexOf(':');
+        const planId = key.slice(0,separator), index = key.slice(separator+1);
+        const row = Number(index), plan = state.plans.find(item=>item.id===planId);
+        const saved = state.records.find(item=>item.planId===planId && item.row===row);
+        startRecord(saved || {planId,row,product:plan.product,material:plan.material,machine:plan.machine,laser:plan.laser,...plan.rows[row]});
+        break;
+      }
+      case 'removeCatalog': {
+        const [type,index] = key.split(':');
+        if (confirm('候補一覧から削除しますか？')) {
+          await write([put('catalogs',{id:type,values:catalog(type).filter((_,i)=>i!==Number(index))})]);
+          paint();
+        }
+        break;
+      }
+      case 'json':
+        await readStorage();
+        download('laser-lab-'+now().slice(0,10)+'.json','application/json',JSON.stringify({format:'laser-lab',version:1,...state}));
+        break;
+      case 'csv':
+        await readStorage();
+        download('laser-lab-'+now().slice(0,10)+'.csv','text/csv;charset=utf-8','\uFEFF'+[csvKeys.map(csvCell).join(','),...state.records.map(r=>csvKeys.map(key=>csvCell(r[key])).join(','))].join('\r\n'));
+        break;
+      case 'import': {
+        const input = $('#import-file');
+        $('#app').inert = false;
+        input.click();
+        break;
+      }
+    }
+  });
+});
+
+document.addEventListener('submit',event=>{
+  event.preventDefault();
+  const form = event.target;
+  run(async ()=>{
+    if (form.id==='record-form') await saveRecord(form);
+    else if (form.id==='plan-form') await savePlan(form);
+    else if (form.dataset.catalog) {
+      const key = form.dataset.catalog, index = form.dataset.index, value = new FormData(form).get('value').trim();
+      const values = [...catalog(key)];
+      if (!value || values.some((item,i)=>item===value && i!==Number(index))) throw Error('空欄または登録済みの名前です。');
+      if (index===undefined) values.push(value);
+      else values[Number(index)] = value;
+      await write([put('catalogs',{id:key,values})]);
+      paint();
+    }
+  });
+});
+
+document.addEventListener('input',event=>{
+  const target = event.target;
+  if (!target.dataset.query) return;
+  query[target.dataset.query] = target.type==='checkbox'?target.checked:target.value;
+  $('#results').innerHTML = renderResults(filteredRecords());
+});
+
+document.addEventListener('change',event=>{
+  const target = event.target;
+  if (target.id==='analysis-material') { analysisMaterial=target.value; paint(); }
+  if (target.dataset.compare) {
+    if (!target.checked) comparison.delete(target.dataset.compare);
+    else if (comparison.size<4) comparison.add(target.dataset.compare);
+    else notify('比較できる写真は最大4件です。');
+    paint();
+  }
+  if (target.id==='import-file') {
+    const file = target.files[0];
+    target.value='';
+    run(()=>importFile(file));
+  }
+});
+
+openStorage().then(paint).catch(error=>{
+  $('#app').innerHTML = '<div class="panel"><h1>保存領域を開けませんでした</h1><p>'+esc(error.message)+'</p><button type="button" id="retry">再読み込み</button></div>';
+  $('#retry').addEventListener('click',()=>location.reload());
+});
+</script>
+</html>
