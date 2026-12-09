@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src https://*.supabase.co; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#101216">
 <meta name="apple-mobile-web-app-title" content="LASER LAB">
 <link rel="apple-touch-icon" sizes="180x180" href="./laser-lab-icon.png">
@@ -16,6 +16,8 @@ header{border-bottom:1px solid var(--line)}.wrap{width:min(100% - 32px,1100px);m
 <header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">⌁</span>LASER LAB</div><nav aria-label="メニュー" id="nav"></nav></div></header>
 <main class="wrap" id="app"></main>
 <div id="notice" role="status"></div>
+<script src="team-config.js"></script>
+<script src="team.js"></script>
 <script>
 'use strict';
 
@@ -27,7 +29,7 @@ const now = () => {
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0,16);
 };
-const tabs = {logs:'実験記録', analysis:'分析・比較', plans:'テスト計画', settings:'設定・バックアップ'};
+const tabs = {logs:'実験記録', analysis:'分析・比較', plans:'テスト計画', settings:'設定・バックアップ', team:'チーム共有'};
 const fields = {
   date:'実験日時', operator:'加工担当者', machine:'使用機材', product:'商品名',
   material:'素材', surface:'表面処理', thickness:'素材の厚さ (mm)', laser:'レーザーの種類',
@@ -110,8 +112,10 @@ const catalog = field => state.catalogs.find(item => item.id === field)?.values 
 const byRating = (a,b) => (b.overall || 0)-(a.overall || 0) || b.date.localeCompare(a.date);
 
 function paint() {
+  stopTeamPhotoObserver();
   $('#nav').innerHTML = Object.entries(tabs).map(([key,label]) => '<button type="button" data-action="tab" data-key="'+key+'" aria-pressed="'+(view===key || (key==='logs' && view==='edit'))+'">'+label+'</button>').join('');
-  $('#app').innerHTML = ({logs,edit,analysis,plans,settings})[view]();
+  $('#app').innerHTML = ({logs,edit,analysis,plans,settings,team:renderTeam})[view]();
+  if (view==='team') watchTeamPhotos();
 }
 
 function go(next) {
@@ -151,7 +155,7 @@ function recordCard(record) {
     (record.memo?'<p class="memo">'+esc(record.memo)+'</p>':'')+
     '<div class="pair"><figure><figcaption>加工前</figcaption>'+photo(record.before,'加工前')+'</figure><figure><figcaption>加工後</figcaption>'+photo(record.after,'加工後')+'</figure></div></details>'+
     '<div class="actions">'+button('edit','編集',record.id)+button('duplicate','条件を複製',record.id)+button('favorite',record.favorite?'★ お気に入り':'☆ お気に入り',record.id)+
-    (record.outcome==='success'?button('preset','プリセット化',record.id):'')+button('delete','削除',record.id,'danger')+'</div></article>';
+    (record.outcome==='success'?button('preset','プリセット化',record.id):'')+button('shareRecord','チームに共有',record.id)+button('delete','削除',record.id,'danger')+'</div></article>';
 }
 
 function numberAttributes(key) {
@@ -181,10 +185,13 @@ function edit() {
     '<section class="panel"><h2>加工結果</h2><div class="grid">'+['color','outcome',...Object.keys(ratings)].map(key=>inputField(key,fields[key] || ratings[key])).join('')+'</div></section>'+
     '<section class="panel"><h2>加工前後の写真</h2><div class="grid">'+Object.entries(photos).map(([key,label])=>'<div><label class="field">'+label+'<input type="file" accept="image/*" name="'+key+'"></label>'+
     (draft[key]?photo(draft[key],label)+'<label><input name="remove-'+key+'" type="checkbox"> 保存済みの写真を外す</label>':'')+'</div>').join('')+'</div></section>'+
-    '<section class="panel">'+inputField('memo',fields.memo)+'</section><div class="actions"><button class="primary" type="submit">実験を保存</button>'+button('cancel','キャンセル')+'</div></form>';
+    '<section class="panel">'+inputField('memo',fields.memo)+'</section><div class="actions"><button class="primary" type="submit">'+(shareOnSave?'保存してチームに共有':'実験を保存')+'</button>'+button('cancel','キャンセル')+'</div></form>';
 }
 
-function startRecord(values={}) {
+let shareOnSave = false;
+
+function startRecord(values={}, share=false) {
+  shareOnSave = share;
   draft = {date:now(),machine:catalog('machine')[0] ?? '',...values};
   go('edit');
 }
@@ -229,6 +236,15 @@ async function saveRecord(form) {
   draft = null;
   go(next);
   notify('実験を保存しました。');
+  if (shareOnSave) {
+    try {
+      await publishTeamRecord(record);
+      await openTeam();
+      notify('チームに共有しました。');
+    } catch (error) {
+      notify('この端末には保存しました。共有できませんでした。'+error.message);
+    }
+  }
 }
 
 function analysis() {
@@ -508,7 +524,19 @@ document.addEventListener('click', event=>{
     const preset = state.presets.find(item=>item.id===key);
     const discard = () => view!=='edit' || confirm('入力中の内容を破棄しますか？');
     switch (action) {
-      case 'tab': if (view!==key && discard()) { draft=null; go(key); } break;
+      case 'tab':
+        if (view!==key && discard()) {
+          draft=null;
+          if (key==='team') await openTeam();
+          else go(key);
+        }
+        break;
+      case 'shareRecord': await shareExistingRecord(record); break;
+      case 'teamNew': startRecord({},true); break;
+      case 'teamRefresh': await openTeam(Number(key)); break;
+      case 'teamLogout': await teamLogout(); break;
+      case 'teamToggleMember': await teamToggleMember(key); break;
+      case 'teamPasswordMode': teamPasswordMode(key); break;
       case 'cancel': if (discard()) { const next=draft.planId?'plans':'logs'; draft=null; go(next); } break;
       case 'new': startRecord(); break;
       case 'edit': startRecord(record); break;
@@ -565,6 +593,7 @@ document.addEventListener('submit',event=>{
   run(async ()=>{
     if (form.id==='record-form') await saveRecord(form);
     else if (form.id==='plan-form') await savePlan(form);
+    else if (form.dataset.team) await submitTeamForm(form);
     else if (form.dataset.catalog) {
       const key = form.dataset.catalog, index = form.dataset.index, value = new FormData(form).get('value').trim();
       const values = [...catalog(key)];
@@ -600,7 +629,11 @@ document.addEventListener('change',event=>{
   }
 });
 
-openStorage().then(paint).catch(error=>{
+openStorage().then(async ()=>{
+  paint();
+  const authFragment = new URLSearchParams(location.hash.slice(1));
+  if (teamConfigured() && (authFragment.has('type') || authFragment.has('error'))) await openTeam();
+}).catch(error=>{
   $('#app').innerHTML = '<div class="panel"><h1>保存領域を開けませんでした</h1><p>'+esc(error.message)+'</p><button type="button" id="retry">再読み込み</button></div>';
   $('#retry').addEventListener('click',()=>location.reload());
 });
